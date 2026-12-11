@@ -6,6 +6,10 @@ much-missed ones that have gone.
 The data is the point. The code is only here to make adding easy and looking
 pleasant.
 
+The home page shows current and past spots on a map. Select a location in the
+list to find it on the map; places without coordinates are listed too. The map
+uses OpenStreetMap tiles and needs an internet connection.
+
 ## Data
 
 - **Place**: the thing I like. A name, whether it's for `food`, `drink` or both,
