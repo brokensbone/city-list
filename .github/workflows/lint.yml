@@ -20,14 +20,14 @@ jobs:
     - name: Set up uv
       uses: astral-sh/setup-uv@v7
       with:
-        uv-version: '0.7.19'
+        version: '0.13.9'
         enable-cache: true
 
     - name: Install dependencies
-      run: uv sync --locked --all-extras --dev
+      run: uv sync --locked
 
-    - name: Run Python linter
+    - name: Run linter
       run: uv run ruff check .
 
-    - name: Run HTML linter
-      run: uv run djlint . --check
+    - name: Check formatting
+      run: uv run ruff format --check .

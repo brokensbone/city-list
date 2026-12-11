@@ -1,0 +1,36 @@
+{% extends "admin/change_form.html" %}
+{% block field_sets %}
+    <p class="help">Click the map to set the pin, or drag it. Leave it unset if you don't know where it was.</p>
+    <div id="spot-map" style="height: 400px; margin-bottom: 1em;"></div>
+    <script>
+    document.addEventListener('DOMContentLoaded', function () {
+        var latInput = document.getElementById('id_lat');
+        var lngInput = document.getElementById('id_lng');
+        var hasPin = latInput.value !== '' && lngInput.value !== '';
+        // Leeds city centre, for spots without a pin yet.
+        var start = hasPin ? [latInput.value, lngInput.value] : [53.7975, -1.5437];
+        var map = L.map('spot-map').setView(start, hasPin ? 17 : 14);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '© OpenStreetMap'
+        }).addTo(map);
+
+        var marker = null;
+        function setPin(latlng) {
+            if (!marker) {
+                marker = L.marker(latlng, {draggable: true}).addTo(map);
+                marker.on('dragend', function (e) { setPin(e.target.getLatLng()); });
+            } else {
+                marker.setLatLng(latlng);
+            }
+            latInput.value = latlng.lat.toFixed(6);
+            lngInput.value = latlng.lng.toFixed(6);
+        }
+        if (hasPin) {
+            setPin(L.latLng(start));
+        }
+        map.on('click', function (e) { setPin(e.latlng); });
+    });
+    </script>
+    {{ block.super }}
+{% endblock %}

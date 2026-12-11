@@ -1,97 +1,100 @@
-from django.db import models
-from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
+from django.db import models
+
+YEAR_VALIDATORS = [MinValueValidator(1800), MaxValueValidator(2200)]
 
 
-class BusinessGroup(models.Model):
-    name = models.CharField(max_length=255)
-
-    def __str__(self):
-        return self.name
-
-
-class Location(models.Model):
-    latitude = models.FloatField()
-    longitude = models.FloatField()
-    address = models.TextField(blank=True)
-
-    def clean(self):
-        min_lat = float(settings.MAP_BOUNDS_MIN_LAT)
-        max_lat = float(settings.MAP_BOUNDS_MAX_LAT)
-        min_lng = float(settings.MAP_BOUNDS_MIN_LNG)
-        max_lng = float(settings.MAP_BOUNDS_MAX_LNG)
-
-        if not (min_lat <= self.latitude <= max_lat):
-            raise ValidationError(
-                {"latitude": f"Latitude must be between {min_lat} and {max_lat}."}
-            )
-        if not (min_lng <= self.longitude <= max_lng):
-            raise ValidationError(
-                {"longitude": f"Longitude must be between {min_lng} and {max_lng}."}
-            )
-
-    def save(self, *args, **kwargs):
-        self.full_clean()
-        super().save(*args, **kwargs)
-
-    def __str__(self):
-        return f"({self.latitude}, {self.longitude})"
-
-
-class Business(models.Model):
-    class Category(models.TextChoices):
-        RESTAURANT = "RESTAURANT", "Restaurant"
-        BAR = "BAR", "Bar"
-        SHOP = "SHOP", "Shop"
+class Place(models.Model):
+    """Somewhere I like, or would like to try. It keeps its identity when it moves."""
 
     name = models.CharField(max_length=255)
-    business_group = models.ForeignKey(BusinessGroup, on_delete=models.CASCADE)
-    location = models.ForeignKey(Location, on_delete=models.CASCADE)
-    category = models.CharField(
-        max_length=10,
-        choices=Category.choices,
+    food = models.BooleanField(default=False)
+    drink = models.BooleanField(default=False)
+    visited = models.BooleanField(
+        default=True, help_text="Untick for places I would like to try."
     )
-    date_opened = models.DateField()
-    date_closed = models.DateField(null=True, blank=True)
-    notes = models.TextField(null=True, blank=True)
-
-    def __str__(self):
-        return self.name
-
-    class Meta:
-        verbose_name_plural = "Businesses"
-
-
-class ImportedPlace(models.Model):
-    class OsmType(models.TextChoices):
-        NODE = "NODE", "Node"
-        WAY = "WAY", "Way"
-        RELATION = "RELATION", "Relation"
-
-    osm_id = models.BigIntegerField()
-    osm_type = models.CharField(
-        max_length=10,
-        choices=OsmType.choices,
+    heads_up = models.CharField(
+        max_length=255, blank=True, help_text='e.g. "Closed on Wednesdays!"'
     )
-
-    latitude = models.FloatField()
-    longitude = models.FloatField()
-    # Core details
-    name = models.CharField(max_length=255)
-    amenity = models.CharField(max_length=255)
-
-    # Store all other tags from OSM in a flexible way
-    tags = models.JSONField(default=dict)
-
-    # Timestamps for tracking syncs
+    note = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        # Ensure we don't import the same place twice
-        unique_together = ("osm_id", "osm_type")
-        verbose_name_plural = "Imported Places"
+        ordering = ["name"]
 
     def __str__(self):
-        return f"{self.name} ({self.osm_id})"
+        return self.name
 
+    @property
+    def is_open(self):
+        return any(spot.current for spot in self.spots.all())
+
+
+class Spot(models.Model):
+    """Where a place is or was. A move ends one spot and starts another."""
+
+    place = models.ForeignKey(Place, on_delete=models.CASCADE, related_name="spots")
+    where = models.CharField(
+        max_length=255, blank=True, help_text="Street or area, as loose as you like."
+    )
+    lat = models.FloatField(
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(-90), MaxValueValidator(90)],
+    )
+    lng = models.FloatField(
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(-180), MaxValueValidator(180)],
+    )
+    from_year = models.IntegerField(null=True, blank=True, validators=YEAR_VALIDATORS)
+    to_year = models.IntegerField(null=True, blank=True, validators=YEAR_VALIDATORS)
+    # Separate from to_year because I often know a place has gone but not when.
+    current = models.BooleanField(
+        default=True, help_text="The place is here now. Untick when it moves or closes."
+    )
+
+    class Meta:
+        ordering = ["-current", models.F("to_year").desc(nulls_last=True), "-id"]
+
+    def __str__(self):
+        return f"{self.place.name} @ {self.where or 'somewhere'}"
+
+    def clean(self):
+        errors = {}
+        if (self.lat is None) != (self.lng is None):
+            errors["lat"] = "Give both lat and lng, or neither."
+        if self.current and self.to_year is not None:
+            errors["to_year"] = "A current spot cannot have a to_year."
+        if (
+            self.from_year is not None
+            and self.to_year is not None
+            and self.to_year < self.from_year
+        ):
+            errors["to_year"] = "to_year is before from_year."
+        if errors:
+            raise ValidationError(errors)
+
+
+class Related(models.Model):
+    """A loose link between two places: same owners, became, sister venue."""
+
+    from_place = models.ForeignKey(
+        Place, on_delete=models.CASCADE, related_name="links_out"
+    )
+    to_place = models.ForeignKey(
+        Place, on_delete=models.CASCADE, related_name="links_in"
+    )
+    reason = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        verbose_name_plural = "related places"
+
+    def __str__(self):
+        return f"{self.from_place} ↔ {self.to_place}"
+
+    def clean(self):
+        if self.from_place_id and self.from_place_id == self.to_place_id:
+            raise ValidationError("A place cannot be related to itself.")
