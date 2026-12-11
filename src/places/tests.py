@@ -80,6 +80,11 @@ class AddTests(ApiTestCase):
             {"name": "X", "food": "sometimes"},
             {"name": "X", "from_year": 2020, "closed_year": 2010},
             {"name": "X", "closed": False, "closed_year": 2010},
+            {"name": "X", "from_year": 2000, "closed_year": "a while ago"},
+            {"name": "X", "from_year": 1e400},
+            {"name": ["X"]},
+            {"name": "X", "note": {"a": 1}},
+            {"name": "X", "lat": [53.8], "lng": -1.5},
             ["not", "an", "object"],
         ]
         for body in cases:
@@ -122,6 +127,15 @@ class SearchTests(ApiTestCase):
         )
         self.assertEqual(self.names("?q=mill+hill"), ["Bundobust"])
         self.assertEqual(self.names("?q=kirkgate"), ["Bundobust"])
+        # Matching on the name joins both spots; it must still be listed once.
+        self.assertEqual(self.names("?q=bundo"), ["Bundobust"])
+        self.assertEqual(self.names("?open=false"), ["The Cockpit"])
+        self.assertEqual(self.names("?open=true").count("Bundobust"), 1)
+
+    def test_a_place_with_no_spots_counts_as_closed(self):
+        Place.objects.get(name="North Bar").spots.all().delete()
+        self.assertIn("North Bar", self.names("?open=false"))
+        self.assertNotIn("North Bar", self.names("?open=true"))
 
     def test_filters(self):
         self.assertEqual(self.names("?open=false"), ["The Cockpit"])
@@ -140,8 +154,14 @@ class ChangeTests(ApiTestCase):
         self.url = f"/api/places/{self.place['id']}/"
 
     def test_edit_and_mark_visited(self):
-        self.call("patch", self.url, {"visited": False, "heads_up": "Cash only"})
-        place = self.call("patch", self.url, {"visited": True, "heads_up": None})
+        body = {"visited": False, "heads_up": " Cash only ", "name": "Bundo"}
+        self.call("patch", self.url, body)
+        place = self.call("get", self.url)
+        self.assertFalse(place["visited"])
+        self.assertEqual(place["heads_up"], "Cash only")
+        self.assertEqual(place["name"], "Bundo")
+        body = {"visited": True, "heads_up": None, "name": "Bundobust"}
+        place = self.call("patch", self.url, body)
         self.assertTrue(place["visited"])
         self.assertEqual(place["heads_up"], "")
         self.assertEqual(place["name"], "Bundobust")
@@ -163,7 +183,45 @@ class ChangeTests(ApiTestCase):
 
     def test_move_needs_a_destination(self):
         self.call("post", self.url + "move/", {"year": 2027}, status=400)
+        self.call("post", self.url + "move/", {"where": "  "}, status=400)
         self.assertEqual(Spot.objects.filter(current=True).count(), 1)
+
+    def test_a_rejected_move_leaves_the_place_where_it_was(self):
+        self.call("post", self.url + "move/", {"where": "Y", "lat": 53.8}, status=400)
+        place = self.call("get", self.url)
+        self.assertTrue(place["open"])
+        self.assertEqual(len(place["spots"]), 1)
+        self.assertIsNone(place["spots"][0]["to_year"])
+
+    def test_move_reopens_a_closed_place(self):
+        self.call("post", self.url + "close/", {})
+        place = self.call("post", self.url + "move/", {"where": "Kirkgate"})
+        self.assertTrue(place["open"])
+        self.assertEqual([spot["current"] for spot in place["spots"]], [True, False])
+
+    def test_the_closing_year_can_arrive_later(self):
+        self.call("post", self.url + "close/", {})
+        place = self.call("post", self.url + "close/", {"year": 2030})
+        self.assertFalse(place["open"])
+        self.assertEqual(place["spots"][0]["to_year"], 2030)
+        error = self.call("post", self.url + "close/", {"year": 2031}, status=409)
+        self.assertIn("PATCH", error["error"])
+
+    def test_bad_values_on_a_spot_are_explained(self):
+        spot_url = f"/api/spots/{self.place['spots'][0]['id']}/"
+        for path, body in [
+            (self.url + "close/", {"year": "soon"}),
+            (self.url + "move/", {"where": "x", "year": "last year"}),
+            (spot_url, {"to_year": "abc"}),
+            (spot_url, {"from_year": []}),
+        ]:
+            with self.subTest(path=path, body=body):
+                method = "patch" if path == spot_url else "post"
+                self.assertIn("fields", self.call(method, path, body, status=400))
+        # An empty string means unknown, the same as leaving it out.
+        place = self.call("patch", spot_url, {"lat": "", "lng": "", "from_year": ""})
+        self.assertIsNone(place["spots"][0]["from_year"])
+        self.assertTrue(place["open"])
 
     def test_close_keeps_where_it_was(self):
         place = self.call("post", self.url + "close/", {"year": 2030})
@@ -194,12 +252,13 @@ class ChangeTests(ApiTestCase):
         place = self.call(
             "post",
             self.url + "spots/",
-            {"where": "Street food stall", "to_year": 2014},
+            {"where": "Street food stall"},
             status=201,
         )
         self.assertEqual(len(place["spots"]), 2)
         old = place["spots"][1]
         self.assertFalse(old["current"])
+        self.assertTrue(place["spots"][0]["current"])
         place = self.call("patch", f"/api/spots/{old['id']}/", {"from_year": 2012})
         self.assertEqual(place["spots"][1]["from_year"], 2012)
         place = self.call("delete", f"/api/spots/{old['id']}/")

@@ -55,8 +55,14 @@ INDEX = {
             "It moved: where and/or lat+lng, optional year. Ends the current spot "
             "and starts a new one. Also reopens a closed place somewhere new."
         ),
-        "POST /api/places/<id>/close/": "It closed: optional year.",
-        "POST /api/places/<id>/spots/": "Add a spot, e.g. an earlier location.",
+        "POST /api/places/<id>/close/": (
+            "It closed: optional year. On a place already closed with no year, "
+            "this records the year."
+        ),
+        "POST /api/places/<id>/spots/": (
+            "Add a past spot, e.g. an earlier location. Not current unless you "
+            "send current: true; use move for a new location."
+        ),
         "PATCH /api/spots/<id>/": "Fix a spot. current: true undoes a close.",
         "DELETE /api/spots/<id>/": "Remove a spot.",
         "POST /api/places/<id>/relate/": (
@@ -90,7 +96,7 @@ def api(*methods):
             if request.method in ("POST", "PATCH") and request.body.strip():
                 try:
                     data = json.loads(request.body, parse_constant=_reject_constant)
-                except ValueError as e:
+                except (ValueError, RecursionError) as e:
                     return JsonResponse({"error": f"Bad JSON: {e}"}, status=400)
                 if not isinstance(data, dict):
                     return JsonResponse({"error": "Send a JSON object."}, status=400)
@@ -122,14 +128,34 @@ def take(data, allowed):
     return data
 
 
+def convert(field, value):
+    if isinstance(field, (models.CharField, models.TextField)):
+        if value is None:
+            return ""
+        if not isinstance(value, str):
+            raise ValidationError("Must be text.")
+        return value.strip()
+    if value == "":
+        value = None
+    if isinstance(value, (list, dict)):
+        raise ValidationError("Must be a single value.")
+    try:
+        return field.to_python(value)
+    except OverflowError:
+        raise ValidationError("Number is out of range.") from None
+
+
 def assign(obj, values):
+    # Convert here, not in full_clean: that leaves a bad raw value on the object,
+    # which then breaks the model's own clean() and save() with a 500.
+    errors = {}
     for name, value in values.items():
-        field = obj._meta.get_field(name)
-        if value is None and isinstance(field, (models.CharField, models.TextField)):
-            value = ""
-        if isinstance(value, str):
-            value = value.strip()
-        setattr(obj, name, value)
+        try:
+            setattr(obj, name, convert(obj._meta.get_field(name), value))
+        except ValidationError as e:
+            errors[name] = e.messages
+    if errors:
+        raise ValidationError(errors)
     obj.full_clean()
     obj.save()
     return obj
@@ -275,8 +301,8 @@ def create_place(data):
             )
 
     place = assign(Place(), pick(data, PLACE_FIELDS))
-    spot = Spot(place=place, current=not closed, to_year=closed_year)
-    assign(spot, pick(data, first_spot))
+    spot_values = {"current": not closed, "to_year": closed_year}
+    assign(Spot(place=place), {**spot_values, **pick(data, first_spot)})
     return place_response(place.pk, status=201)
 
 
@@ -302,7 +328,9 @@ def end_current_spots(place, year):
 def place_move(request, data, pk):
     place = get_place(pk)
     take(data, ["where", "lat", "lng", "year"])
-    if not (data.get("where") or data.get("lat") is not None):
+    where = data.get("where")
+    has_where = isinstance(where, str) and where.strip()
+    if not (has_where or data.get("lat") is not None):
         raise ApiError("Say where it moved to: where, or lat and lng.")
     year = data.get("year")
     end_current_spots(place, year)
@@ -315,16 +343,28 @@ def place_move(request, data, pk):
 def place_close(request, data, pk):
     place = get_place(pk)
     take(data, ["year"])
-    if not place.is_open:
-        raise ApiError(f"{place.name} is already closed.", status=409)
-    end_current_spots(place, data.get("year"))
+    year = data.get("year")
+    if place.is_open:
+        end_current_spots(place, year)
+        return place_response(pk)
+    # Often the year turns up after the closure was recorded.
+    undated = [spot for spot in place.spots.all() if spot.to_year is None]
+    if year is None or not undated:
+        raise ApiError(
+            f"{place.name} is already closed. To change when, PATCH its spot's "
+            "to_year.",
+            status=409,
+        )
+    assign(undated[0], {"to_year": year})
     return place_response(pk)
 
 
 @api("POST")
 def place_spots(request, data, pk):
     place = get_place(pk)
-    assign_spot(Spot(place=place), take(data, SPOT_FIELDS))
+    # A new current location comes from move, so this is for past ones.
+    values = {"current": False, **take(data, SPOT_FIELDS)}
+    assign_spot(Spot(place=place), values)
     return place_response(pk, status=201)
 
 
