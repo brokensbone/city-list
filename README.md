@@ -1,99 +1,60 @@
-# City List Project
+# City List
 
-A web application with a Django backend.
+Places I like in Leeds: the ones still open, the ones I'd like to try, and the
+much-missed ones that have gone.
 
-## Overview
+The data is the point. The code is only here to make adding easy and looking
+pleasant.
 
-This project is a website which tracks restaurants, bars, and food/drink shops in a city, starting with Leeds. It has two main functions:
+## Data
 
-1.  Showcasing the range of currently open and available places.
-2.  Acting as an archive of much-missed closed places.
+- **Place**: the thing I like. A name, whether it's for `food`, `drink` or both,
+  whether I've `visited` yet, an optional `heads_up` ("Closed on Wednesdays!")
+  and a free-text `note`. Only the name is required.
+- **Spot**: where a place is or was, with an optional pin and rough years. When
+  a place moves it stays the same place and gains a new spot. A place with no
+  current spot is closed; its old spots stay, so you can still see where it was.
+- **Related**: a loose link between two places with a free-text reason.
 
-The backend is built with Django and uses a PostgreSQL database. The development environment is containerized using Docker Compose for consistency and ease of use.
+## Adding places
 
-The project is set up with a focus on code quality, with automated linting and testing pipelines.
+Places are added by asking an LLM agent, which uses the JSON API. `GET /api/`
+describes every endpoint and field. `skills/city-list/SKILL.md` tells an agent
+how to use it.
 
-## Data Models
+```bash
+curl -s localhost:8000/api/places/ -H 'Content-Type: application/json' \
+  -d '{"name": "North Bar", "drink": true, "where": "New Briggate"}'
+curl -s 'localhost:8000/api/places/?q=briggate'
+```
 
-The core data is organized into two main models within the `places` app:
+The Django admin at `/admin/` is there for fixing things by hand. A spot's own
+page has a map for setting the pin.
 
--   **`BusinessGroup`**: Represents a parent company or group that may own multiple individual businesses (e.g., a coffee shop chain).
--   **`Business`**: Represents a single establishment. It includes details like its name, category (Restaurant, Bar, Shop), location (latitude/longitude), and its opening and closing dates. Each `Business` must belong to a `BusinessGroup`.
+There is no auth on the API. It is meant to run on a home network, not the
+public internet.
 
-These models are accessible and manageable via the Django admin interface.
+## Running it
 
-## API
+```bash
+docker compose up --build
+docker compose exec web python manage.py createsuperuser   # for the admin
+```
 
-The project includes a RESTful API built with Django Rest Framework.
+Or without containers, against any Postgres (settings come from the
+`POSTGRES_*` environment variables):
 
-### Endpoints
+```bash
+cd src
+uv run python manage.py migrate
+uv run python manage.py runserver
+```
 
--   `/api/status/`: A simple endpoint to check if the API is running.
--   `/api/businesses/`: Returns a list of all currently open businesses.
+## Checks
 
-### Schema
+```bash
+uv run ruff check . && uv run ruff format --check .
+cd src && uv run python manage.py test
+```
 
-An OpenAPI schema is automatically generated.
--   **Schema file:** `/api/schema/`
--   **Swagger UI:** `/api/schema/swagger-ui/`
-
-## Configuration
-
-The application can be configured via environment variables. The following variables are available:
-
--   `MAP_CENTER_LAT`: The latitude for the initial map view.
--   `MAP_CENTER_LNG`: The longitude for the initial map view.
--   `MAP_ZOOM_LEVEL`: The initial zoom level for the map.
--   `MAP_BOUNDS_MIN_LAT`, `MAP_BOUNDS_MAX_LAT`, `MAP_BOUNDS_MIN_LNG`, `MAP_BOUNDS_MAX_LNG`: Define the bounding box for business location validation.
-
-These can be set in the `docker-compose.yml` file for local development.
-
-## Getting Started
-
-### Prerequisites
-
-- Docker and Docker Compose
-- `uv` (for local Python environment management if not using Docker for everything)
-
-### Setup
-
-1.  **Clone the repository:**
-    ```bash
-    git clone <repository-url>
-    cd city-list
-    ```
-
-2.  **Start the development environment:**
-    This command will build the Docker images and start the Django development server and the PostgreSQL database.
-    ```bash
-    docker compose up --build
-    ```
-    The application will be available at [http://localhost:8000](http://localhost:8000).
-
-## Local Development
-
-A few scripts are provided to streamline common development tasks.
-
-- **Run Tests:**
-  To execute the test suite against the running container:
-  ```bash
-  ./run_tests.sh
-  ```
-
-- **Run Linter:**
-  To check for linting issues with `ruff` and apply automatic fixes:
-  ```bash
-  ./run_lint.sh
-  ```
-
-- **Create a Superuser:**
-  To create an admin user for accessing the Django admin interface:
-  ```bash
-  docker compose exec web uv run python manage.py createsuperuser
-  ```
-
-## CI/CD
-
-This project uses GitHub Actions for continuous integration. On every pull request to the `main` branch, the following checks are performed:
-- **Linting:** Code is checked for style and formatting issues using `ruff`.
-- **Testing:** The full Django test suite is run against a PostgreSQL database.
+Both run in GitHub Actions on pull requests.

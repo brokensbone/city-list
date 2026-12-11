@@ -35,14 +35,11 @@ jobs:
     - name: Set up uv
       uses: astral-sh/setup-uv@v7
       with:
-        uv-version: '0.7.19'
+        version: '0.13.9'
         enable-cache: true
 
-    - name: Install PostgreSQL client
-      run: sudo apt-get update && sudo apt-get install -y libpq-dev
-
     - name: Install dependencies
-      run: uv sync --locked --all-extras --dev
+      run: uv sync --locked
 
     - name: Run tests
       working-directory: ./src
