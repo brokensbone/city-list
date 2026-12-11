@@ -10,9 +10,9 @@
         // Leeds city centre, for spots without a pin yet.
         var start = hasPin ? [latInput.value, lngInput.value] : [53.7975, -1.5437];
         var map = L.map('spot-map').setView(start, hasPin ? 17 : 14);
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxZoom: 19,
-            attribution: '© OpenStreetMap'
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         }).addTo(map);
 
         var marker = null;
