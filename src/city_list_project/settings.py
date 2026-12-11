@@ -74,4 +74,8 @@ STATIC_ROOT = os.environ.get("STATIC_ROOT", BASE_DIR / "staticfiles")
 # check needs that).
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
+# OSM's tile service requires a Referer from browser requests. Send only the
+# origin to other HTTPS sites, rather than the full admin page URL.
+SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
