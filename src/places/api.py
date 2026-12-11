@@ -96,8 +96,10 @@ def api(*methods):
             if request.method in ("POST", "PATCH") and request.body.strip():
                 try:
                     data = json.loads(request.body, parse_constant=_reject_constant)
-                except (ValueError, RecursionError) as e:
-                    return JsonResponse({"error": f"Bad JSON: {e}"}, status=400)
+                except (ValueError, RecursionError):
+                    return JsonResponse(
+                        {"error": "The body is not valid JSON."}, status=400
+                    )
                 if not isinstance(data, dict):
                     return JsonResponse({"error": "Send a JSON object."}, status=400)
             try:
