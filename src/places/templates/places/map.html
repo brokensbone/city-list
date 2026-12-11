@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>City List — Leeds</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; color: #172f2a; background: #f6f4eb; font: 16px/1.5 system-ui, sans-serif; }
+    header { padding: 1rem 1.5rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; background: #173d35; color: #fffdf5; }
+    h1 { margin: 0; font: 700 1.55rem/1.1 Georgia, serif; letter-spacing: -.02em; }
+    header p { margin: .25rem 0 0; color: #c6d8c8; font-size: .85rem; }
+    header a { color: #e7efdd; font-size: .85rem; }
+    main { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; height: calc(100dvh - 76px); min-height: 420px; }
+    aside { overflow-y: auto; padding: 1.25rem; }
+    h2 { font: 700 1.25rem Georgia, serif; margin: 0 0 .4rem; }
+    #status, .hint { color: #546b60; font-size: .85rem; margin: 0 0 1rem; }
+    #places { list-style: none; padding: 0; margin: 0; }
+    .place { border-top: 1px solid #d8ded1; padding: .8rem 0; }
+    .place strong { display: block; font-size: .96rem; }
+    .place button { display: block; border: 0; padding: .25rem 0; background: none; color: #356957; text-align: left; text-decoration: underline; cursor: pointer; font: inherit; font-size: .83rem; }
+    .place button:focus-visible { outline: 2px solid #a04f31; outline-offset: 2px; }
+    .detail { color: #66746b; font-size: .8rem; }
+    #map { height: 100%; min-height: 320px; background: #e4e8db; }
+    .leaflet-popup-content { line-height: 1.45; }
+    .leaflet-popup-content strong { font-size: 1rem; }
+    .legend { margin-top: 1rem; font-size: .8rem; color: #546b60; }
+    .dot { display: inline-block; width: .65rem; height: .65rem; border-radius: 50%; margin-right: .25rem; background: #bc5534; }
+    .dot.past { background: #7a8375; margin-left: .8rem; }
+    @media (max-width: 650px) {
+      header { padding: .9rem 1rem; }
+      main { display: flex; flex-direction: column-reverse; height: auto; min-height: 0; }
+      #map { height: 55dvh; min-height: 300px; }
+      aside { overflow: visible; padding: 1rem; }
+    }
+  </style>
+</head>
+<body>
+  <header><div><h1>City List</h1><p>Places worth knowing in Leeds</p></div><a href="/admin/">Admin</a></header>
+  <main>
+    <aside aria-label="Places">
+      <h2>The places</h2>
+      <p id="status" role="status">Loading places…</p>
+      <ul id="places"></ul>
+      <p class="legend"><span class="dot"></span>Current spot <span class="dot past"></span>Past spot</p>
+    </aside>
+    <div id="map" aria-label="Map of places in Leeds"></div>
+  </main>
+  <noscript><p>Enable JavaScript to see the map and places.</p></noscript>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script>
+    (async function () {
+      const status = document.getElementById('status');
+      const list = document.getElementById('places');
+      if (typeof L === 'undefined') {
+        status.textContent = 'The map could not load. Please refresh and try again.';
+        return;
+      }
+      const map = L.map('map').setView([53.7975, -1.5437], 13);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+      }).addTo(map);
+      try {
+        const response = await fetch('/api/places/');
+        if (!response.ok) throw new Error('Could not load places');
+        const data = await response.json();
+        const bounds = [];
+        let pins = 0;
+        for (const place of data.places) {
+          const item = document.createElement('li');
+          item.className = 'place';
+          const title = document.createElement('strong');
+          title.textContent = place.name;
+          item.appendChild(title);
+          const tags = [place.food && 'Food', place.drink && 'Drink', !place.visited && 'To try', !place.open && 'Closed'].filter(Boolean);
+          if (tags.length) {
+            const detail = document.createElement('div');
+            detail.className = 'detail';
+            detail.textContent = tags.join(' · ');
+            item.appendChild(detail);
+          }
+          for (const spot of place.spots) {
+            const label = (spot.where || 'Location unknown') + (spot.current ? '' : ' · Past spot' + (spot.to_year ? ' (until ' + spot.to_year + ')' : ''));
+            if (spot.lat === null || spot.lng === null) {
+              const detail = document.createElement('div');
+              detail.className = 'detail';
+              detail.textContent = label + ' · No pin yet';
+              item.appendChild(detail);
+              continue;
+            }
+            const point = [spot.lat, spot.lng];
+            const popup = document.createElement('div');
+            const name = document.createElement('strong');
+            name.textContent = place.name;
+            popup.append(name, document.createElement('br'), document.createTextNode(label));
+            if (place.heads_up) popup.append(document.createElement('br'), document.createTextNode(place.heads_up));
+            if (place.note) popup.append(document.createElement('br'), document.createTextNode(place.note));
+            const marker = L.circleMarker(point, {radius: 8, color: '#fffdf5', weight: 2, fillColor: spot.current ? '#bc5534' : '#7a8375', fillOpacity: 1}).addTo(map).bindPopup(popup);
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = label;
+            button.addEventListener('click', () => { map.setView(point, Math.max(map.getZoom(), 16)); marker.openPopup(); });
+            item.appendChild(button);
+            bounds.push(point);
+            pins++;
+          }
+          if (!place.spots.length) {
+            const detail = document.createElement('div');
+            detail.className = 'detail';
+            detail.textContent = 'No location yet';
+            item.appendChild(detail);
+          }
+          list.appendChild(item);
+        }
+        status.textContent = data.places.length ? `${data.places.length} places · ${pins} ${pins === 1 ? 'pin' : 'pins'}` : 'No places yet.';
+        if (bounds.length) map.fitBounds(bounds, {padding: [35, 35], maxZoom: 15});
+      } catch (error) {
+        status.textContent = 'Could not load places. Please refresh and try again.';
+      }
+    }());
+  </script>
+</body>
+</html>
