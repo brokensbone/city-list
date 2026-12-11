@@ -7,117 +7,172 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
   <style>
     * { box-sizing: border-box; }
-    body { margin: 0; color: #172f2a; background: #f6f4eb; font: 16px/1.5 system-ui, sans-serif; }
-    header { padding: 1rem 1.5rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; background: #173d35; color: #fffdf5; }
-    h1 { margin: 0; font: 700 1.55rem/1.1 Georgia, serif; letter-spacing: -.02em; }
-    header p { margin: .25rem 0 0; color: #c6d8c8; font-size: .85rem; }
-    header a { color: #e7efdd; font-size: .85rem; }
-    main { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; height: calc(100dvh - 76px); min-height: 420px; }
-    aside { overflow-y: auto; padding: 1.25rem; }
-    h2 { font: 700 1.25rem Georgia, serif; margin: 0 0 .4rem; }
-    #status, .hint { color: #546b60; font-size: .85rem; margin: 0 0 1rem; }
-    #places { list-style: none; padding: 0; margin: 0; }
-    .place { border-top: 1px solid #d8ded1; padding: .8rem 0; }
-    .place strong { display: block; font-size: .96rem; }
-    .place button { display: block; border: 0; padding: .25rem 0; background: none; color: #356957; text-align: left; text-decoration: underline; cursor: pointer; font: inherit; font-size: .83rem; }
-    .place button:focus-visible { outline: 2px solid #a04f31; outline-offset: 2px; }
-    .detail { color: #66746b; font-size: .8rem; }
-    #map { height: 100%; min-height: 320px; background: #e4e8db; }
+    body { margin: 0; color: #1f302d; font: 15px/1.4 system-ui, sans-serif; }
+    #map { position: fixed; inset: 0; background: #e7e9e4; }
+    .controls { position: absolute; z-index: 500; top: 20px; left: 20px; width: min(390px, calc(100% - 40px)); pointer-events: none; }
+    .controls > * { pointer-events: auto; }
+    .search { display: flex; align-items: center; gap: 12px; background: #fff; border-radius: 28px; padding: 0 16px; height: 54px; box-shadow: 0 2px 12px #1b302b38; }
+    .search svg { flex: none; color: #466b60; }
+    .search input { width: 100%; min-width: 0; border: 0; outline: 0; color: #23312e; font: inherit; font-size: 16px; }
+    .search input::placeholder { color: #65716e; }
+    .search:focus-within { outline: 2px solid #416d60; }
+    .chips { display: flex; gap: 8px; margin-top: 11px; }
+    button, a { -webkit-tap-highlight-color: transparent; }
+    .chip, .list-toggle { border: 0; border-radius: 22px; padding: 9px 15px; background: #fff; color: #243b34; box-shadow: 0 2px 8px #1b302b30; font: 600 14px system-ui, sans-serif; cursor: pointer; white-space: nowrap; }
+    .chip svg { width: 15px; height: 15px; vertical-align: -2px; margin-right: 4px; }
+    .chip[aria-pressed="true"] { background: #cce9d9; color: #153f31; box-shadow: inset 0 0 0 1px #5d9479, 0 2px 8px #1b302b30; }
+    button:focus-visible, a:focus-visible { outline: 3px solid #246e56; outline-offset: 2px; }
+    .panel { margin-top: 12px; background: #fff; border-radius: 16px; box-shadow: 0 3px 14px #1b302b30; max-height: min(50vh, 440px); overflow: auto; }
+    .panel[hidden] { display: none; }
+    .panel-head { position: sticky; top: 0; background: #fff; padding: 13px 16px 9px; border-bottom: 1px solid #edf0ec; z-index: 1; }
+    .panel-head strong { font-size: 15px; }
+    #status { display: block; color: #64746d; font-size: 12px; margin-top: 2px; }
+    #places { list-style: none; margin: 0; padding: 0; }
+    .place { padding: 10px 16px; border-bottom: 1px solid #edf0ec; }
+    .place strong { display: block; }
+    .place button { display: block; border: 0; background: none; padding: 3px 0; color: #28684f; text-align: left; font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; }
+    .detail { font-size: 12px; color: #65736e; }
+    .branding { position: absolute; right: 14px; top: 20px; z-index: 500; padding: 8px 12px; background: #fff; border-radius: 20px; box-shadow: 0 2px 8px #1b302b30; color: #305a4b; text-decoration: none; font: 700 14px Georgia, serif; }
+    .leaflet-bottom.leaflet-right { margin-bottom: 4px; }
+    .leaflet-top.leaflet-left { top: 98px; left: auto; right: 12px; }
+    .leaflet-tooltip.place-label { background: #fff; border: 0; border-radius: 5px; color: #263b34; font: 600 12px/1.2 system-ui, sans-serif; padding: 3px 6px; box-shadow: 0 1px 5px #1b302b44; white-space: nowrap; }
+    .leaflet-tooltip.place-label::before { display: none; }
     .leaflet-popup-content { line-height: 1.45; }
-    .leaflet-popup-content strong { font-size: 1rem; }
-    .legend { margin-top: 1rem; font-size: .8rem; color: #546b60; }
-    .dot { display: inline-block; width: .65rem; height: .65rem; border-radius: 50%; margin-right: .25rem; background: #bc5534; }
-    .dot.past { background: #7a8375; margin-left: .8rem; }
-    @media (max-width: 650px) {
-      header { padding: .9rem 1rem; }
-      main { display: flex; flex-direction: column-reverse; height: auto; min-height: 0; }
-      #map { height: 55dvh; min-height: 300px; }
-      aside { overflow: visible; padding: 1rem; }
+    .leaflet-popup-content strong { font-size: 15px; }
+    @media (max-width: 600px) {
+      .controls { top: max(14px, env(safe-area-inset-top)); left: 14px; width: calc(100% - 28px); }
+      .search { height: 52px; padding-right: 76px; }
+      .branding { top: max(28px, calc(env(safe-area-inset-top) + 14px)); right: 25px; padding: 5px 8px; box-shadow: none; }
+      .leaflet-top.leaflet-left { top: 130px; right: 8px; }
+      .panel { max-height: 38vh; }
     }
   </style>
 </head>
 <body>
-  <header><div><h1>City List</h1><p>Places worth knowing in Leeds</p></div><a href="/admin/">Admin</a></header>
-  <main>
-    <aside aria-label="Places">
-      <h2>The places</h2>
-      <p id="status" role="status">Loading places…</p>
+  <div id="map" aria-label="Map of places in Leeds"></div>
+  <div class="controls">
+    <label class="search">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m16 16 5 5"></path></svg>
+      <input id="search" type="search" placeholder="Search your places" aria-label="Search your places" autocomplete="off">
+    </label>
+    <div class="chips" aria-label="Filter places">
+      <button class="chip" id="food" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 3v6a3 3 0 0 0 6 0V3M7 3v18M17 21V3c-2 1-3 4-3 7v3h5"></path></svg>Food</button>
+      <button class="chip" id="drink" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 4h16l-8 9L4 4Zm8 9v7m-4 0h8"></path></svg>Drink</button>
+      <button class="list-toggle" id="list-toggle" type="button" aria-expanded="false" aria-controls="results">Places</button>
+    </div>
+    <section class="panel" id="results" aria-label="Matching places" hidden>
+      <div class="panel-head"><strong>Places</strong><span id="status" role="status">Loading places…</span></div>
       <ul id="places"></ul>
-      <p class="legend"><span class="dot"></span>Current spot <span class="dot past"></span>Past spot</p>
-    </aside>
-    <div id="map" aria-label="Map of places in Leeds"></div>
-  </main>
+    </section>
+  </div>
+  <a class="branding" href="/admin/" title="Open admin">City List</a>
   <noscript><p>Enable JavaScript to see the map and places.</p></noscript>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <script>
     (async function () {
       const status = document.getElementById('status');
       const list = document.getElementById('places');
+      const search = document.getElementById('search');
+      const panel = document.getElementById('results');
+      const toggle = document.getElementById('list-toggle');
+      const food = document.getElementById('food');
+      const drink = document.getElementById('drink');
+      function showPanel(open) { panel.hidden = !open; toggle.setAttribute('aria-expanded', String(open)); }
+      toggle.addEventListener('click', () => showPanel(panel.hidden));
       if (typeof L === 'undefined') {
         status.textContent = 'The map could not load. Please refresh and try again.';
+        showPanel(true);
         return;
       }
-      const map = L.map('map').setView([53.7975, -1.5437], 13);
+      const map = L.map('map', {zoomControl: false}).setView([53.7975, -1.5437], 13);
+      L.control.zoom({position: 'topleft'}).addTo(map);
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
       }).addTo(map);
-      try {
-        const response = await fetch('/api/places/');
-        if (!response.ok) throw new Error('Could not load places');
-        const data = await response.json();
-        const bounds = [];
-        let pins = 0;
-        for (const place of data.places) {
-          const item = document.createElement('li');
-          item.className = 'place';
-          const title = document.createElement('strong');
-          title.textContent = place.name;
-          item.appendChild(title);
-          const tags = [place.food && 'Food', place.drink && 'Drink', !place.visited && 'To try', !place.open && 'Closed'].filter(Boolean);
-          if (tags.length) {
-            const detail = document.createElement('div');
-            detail.className = 'detail';
-            detail.textContent = tags.join(' · ');
-            item.appendChild(detail);
+      const markers = L.layerGroup().addTo(map);
+      let places = [];
+      let visibleMarkers = [];
+      let labelsFrame = null;
+      // Test actual rendered label boxes in screen coordinates after every zoom or pan.
+      // Markers always remain visible, even when their labels would overlap.
+      function updateLabels() {
+        if (labelsFrame) cancelAnimationFrame(labelsFrame);
+        labelsFrame = requestAnimationFrame(() => {
+          const mapRect = map.getContainer().getBoundingClientRect();
+          const occupied = visibleMarkers.map(marker => {
+            const b = marker.getElement().getBoundingClientRect();
+            return {left: b.left - 2, right: b.right + 2, top: b.top - 2, bottom: b.bottom + 2};
+          });
+          for (const marker of visibleMarkers) {
+            marker.closeTooltip();
           }
+          for (const marker of visibleMarkers) {
+            if (!map.getBounds().contains(marker.getLatLng())) continue;
+            marker.openTooltip();
+            const el = marker.getTooltip().getElement();
+            if (!el) continue;
+            const b = el.getBoundingClientRect();
+            const rect = {left: b.left - 4, right: b.right + 4, top: b.top - 4, bottom: b.bottom + 4};
+            if (rect.left < mapRect.left || rect.right > mapRect.right || rect.top < mapRect.top || rect.bottom > mapRect.bottom || occupied.some(r => rect.left < r.right && rect.right > r.left && rect.top < r.bottom && rect.bottom > r.top)) marker.closeTooltip();
+            else occupied.push(rect);
+          }
+        });
+      }
+      map.on('moveend zoomend resize', updateLabels);
+      function render(fit) {
+        markers.clearLayers();
+        list.replaceChildren();
+        visibleMarkers = [];
+        const words = search.value.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
+        const wantsFood = food.getAttribute('aria-pressed') === 'true';
+        const wantsDrink = drink.getAttribute('aria-pressed') === 'true';
+        const matches = places.filter(place => {
+          const text = [place.name, place.note, place.heads_up, ...place.spots.map(s => s.where)].join(' ').toLocaleLowerCase();
+          return words.every(word => text.includes(word)) && (!wantsFood && !wantsDrink || wantsFood && place.food || wantsDrink && place.drink);
+        });
+        const bounds = [];
+        for (const place of matches) {
+          const item = document.createElement('li'); item.className = 'place';
+          const title = document.createElement('strong'); title.textContent = place.name; item.appendChild(title);
+          const tags = [place.food && 'Food', place.drink && 'Drink', !place.visited && 'To try', !place.open && 'Closed'].filter(Boolean);
+          if (tags.length) { const info = document.createElement('div'); info.className = 'detail'; info.textContent = tags.join(' · '); item.appendChild(info); }
           for (const spot of place.spots) {
             const label = (spot.where || 'Location unknown') + (spot.current ? '' : ' · Past spot' + (spot.to_year ? ' (until ' + spot.to_year + ')' : ''));
             if (spot.lat === null || spot.lng === null) {
-              const detail = document.createElement('div');
-              detail.className = 'detail';
-              detail.textContent = label + ' · No pin yet';
-              item.appendChild(detail);
-              continue;
+              const info = document.createElement('div'); info.className = 'detail'; info.textContent = label + ' · No pin yet'; item.appendChild(info); continue;
             }
             const point = [spot.lat, spot.lng];
             const popup = document.createElement('div');
-            const name = document.createElement('strong');
-            name.textContent = place.name;
+            const name = document.createElement('strong'); name.textContent = place.name;
             popup.append(name, document.createElement('br'), document.createTextNode(label));
             if (place.heads_up) popup.append(document.createElement('br'), document.createTextNode(place.heads_up));
             if (place.note) popup.append(document.createElement('br'), document.createTextNode(place.note));
-            const marker = L.circleMarker(point, {radius: 8, color: '#fffdf5', weight: 2, fillColor: spot.current ? '#bc5534' : '#7a8375', fillOpacity: 1}).addTo(map).bindPopup(popup);
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.textContent = label;
-            button.addEventListener('click', () => { map.setView(point, Math.max(map.getZoom(), 16)); marker.openPopup(); });
+            const marker = L.circleMarker(point, {radius: 8, color: '#fff', weight: 2, fillColor: spot.current ? '#bf592f' : '#68776d', fillOpacity: 1}).bindPopup(popup);
+            const labelText = document.createElement('span'); labelText.textContent = place.name;
+            marker.bindTooltip(labelText, {permanent: true, direction: 'right', offset: [9, 0], className: 'place-label', opacity: 1});
+            markers.addLayer(marker); visibleMarkers.push(marker); bounds.push(point);
+            const button = document.createElement('button'); button.type = 'button'; button.textContent = label;
+            button.addEventListener('click', () => { showPanel(false); map.setView(point, Math.max(map.getZoom(), 16)); marker.openPopup(); });
             item.appendChild(button);
-            bounds.push(point);
-            pins++;
           }
-          if (!place.spots.length) {
-            const detail = document.createElement('div');
-            detail.className = 'detail';
-            detail.textContent = 'No location yet';
-            item.appendChild(detail);
-          }
+          if (!place.spots.length) { const info = document.createElement('div'); info.className = 'detail'; info.textContent = 'No location yet'; item.appendChild(info); }
           list.appendChild(item);
         }
-        status.textContent = data.places.length ? `${data.places.length} places · ${pins} ${pins === 1 ? 'pin' : 'pins'}` : 'No places yet.';
-        if (bounds.length) map.fitBounds(bounds, {padding: [35, 35], maxZoom: 15});
+        status.textContent = matches.length ? `${matches.length} ${matches.length === 1 ? 'place' : 'places'} · ${bounds.length} ${bounds.length === 1 ? 'pin' : 'pins'}` : 'No places match.';
+        if (fit && bounds.length) map.fitBounds(bounds, {padding: [35, 35], maxZoom: 15});
+        updateLabels();
+      }
+      search.addEventListener('input', () => { showPanel(true); render(false); });
+      for (const chip of [food, drink]) chip.addEventListener('click', () => { chip.setAttribute('aria-pressed', String(chip.getAttribute('aria-pressed') !== 'true')); render(false); });
+      try {
+        const response = await fetch('/api/places/');
+        if (!response.ok) throw new Error('Could not load places');
+        places = (await response.json()).places;
+        render(true);
       } catch (error) {
         status.textContent = 'Could not load places. Please refresh and try again.';
+        showPanel(true);
       }
     }());
   </script>

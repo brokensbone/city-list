@@ -6,9 +6,11 @@ much-missed ones that have gone.
 The data is the point. The code is only here to make adding easy and looking
 pleasant.
 
-The home page shows current and past spots on a map. Select a location in the
-list to find it on the map; places without coordinates are listed too. The map
-uses OpenStreetMap tiles and needs an internet connection.
+The home page shows current and past spots on a map. Search names, notes and
+locations, or use the Food and Drink buttons to show either category. Open
+Places to select a location or find places without coordinates. Labels appear
+where there is room. The map uses OpenStreetMap tiles and needs an internet
+connection.
 
 ## Data
 
