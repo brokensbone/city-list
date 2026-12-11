@@ -50,6 +50,18 @@ uv run python manage.py migrate
 uv run python manage.py runserver
 ```
 
+## Deployment
+
+It runs on the home lab, on `partridge` next to PostgreSQL. `flake.nix`
+builds what the lab repo runs: `api` (gunicorn, with the admin's static files
+collected at build time and served by WhiteNoise), and `manage` for
+`manage.py` commands. The NixOS side lives in the lab repo.
+
+When the tests pass on `main`, the "Open Lab Deploy PR" workflow opens a pull
+request in the lab repo that moves it to the new commit. Merging that pull
+request is the deploy. The workflow needs a `LAB_REPO_TOKEN` secret that can
+write to the lab repo.
+
 ## Checks
 
 ```bash

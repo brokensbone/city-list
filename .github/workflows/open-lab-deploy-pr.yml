@@ -1,0 +1,105 @@
+name: Open Lab Deploy PR
+
+on:
+  workflow_run:
+    workflows:
+      - Django Tests
+    types:
+      - completed
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      city_list_sha:
+        description: Optional City List commit SHA to deploy. Defaults to the triggering SHA.
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+# A new successful main build supersedes any queued request to update the same
+# Lab PR. Deployment remains explicitly gated by merging that Lab PR.
+concurrency:
+  group: open-lab-deploy-pr
+  cancel-in-progress: true
+
+jobs:
+  open-pr:
+    name: Update Lab flake.lock
+    # workflow_run also fires for pull request runs of the tests, so require a
+    # push to main.
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_branch == 'main'
+      )
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Resolve target SHA
+        id: target
+        env:
+          MANUAL_TARGET_SHA: ${{ inputs.city_list_sha }}
+          WORKFLOW_RUN_TARGET_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          target_sha="$MANUAL_TARGET_SHA"
+          if [ -z "$target_sha" ]; then
+            target_sha="$WORKFLOW_RUN_TARGET_SHA"
+          fi
+          if [ -z "$target_sha" ]; then
+            target_sha="${GITHUB_SHA}"
+          fi
+
+          if ! printf '%s' "$target_sha" | grep -Eqx '[0-9a-f]{40}'; then
+            echo "unexpected target SHA: $target_sha" >&2
+            exit 64
+          fi
+
+          echo "sha=$target_sha" >> "$GITHUB_OUTPUT"
+          echo "short_sha=$(printf '%s' "$target_sha" | cut -c1-8)" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout Lab
+        uses: actions/checkout@v7
+        with:
+          repository: EdwardSalkeld/lab
+          token: ${{ secrets.LAB_REPO_TOKEN }}
+          path: lab
+
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@v23
+
+      - name: Update City List lock entry
+        working-directory: lab
+        env:
+          TARGET_SHA: ${{ steps.target.outputs.sha }}
+        run: |
+          nix flake update city-list \
+            --override-input city-list "github:brokensbone/city-list/${TARGET_SHA}"
+
+      - name: Compose PR body
+        env:
+          TARGET_SHA: ${{ steps.target.outputs.sha }}
+        run: |
+          cat > /tmp/lab-pr-body.md <<EOF
+          ## Summary
+          - bump the City List flake input to ${TARGET_SHA}
+          - deploy the merged City List main commit through Lab's reviewed rollout
+
+          ## Testing
+          - not run (automation-only flake.lock update)
+          EOF
+
+      - name: Create or update Lab PR
+        uses: peter-evans/create-pull-request@v8
+        with:
+          token: ${{ secrets.LAB_REPO_TOKEN }}
+          path: lab
+          commit-message: Deploy City List ${{ steps.target.outputs.short_sha }}
+          branch: edward/auto-deploy-city-list
+          base: main
+          delete-branch: true
+          title: Deploy City List ${{ steps.target.outputs.short_sha }}
+          body-path: /tmp/lab-pr-body.md

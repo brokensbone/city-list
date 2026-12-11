@@ -3,6 +3,9 @@ name: Django Tests
 on:
   pull_request:
     branches: [ main ]
+  # A green run on main is what opens the deploy pull request in the lab repo.
+  push:
+    branches: [ main ]
   workflow_dispatch:
 
 jobs:

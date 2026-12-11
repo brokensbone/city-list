@@ -5,8 +5,10 @@ description = "Places I like in Leeds, open and gone"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
-    "django>=5.2",
+    "django>=6.1",
+    "gunicorn>=23",
     "psycopg[binary]>=3.2",
+    "whitenoise>=6.9",
 ]
 
 [dependency-groups]
