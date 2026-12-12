@@ -12,6 +12,10 @@ Places to select a location or find places without coordinates. Labels appear
 where there is room. The map uses OpenStreetMap tiles and needs an internet
 connection.
 
+On an iPhone, open the site in Safari and use Share → Add to Home Screen to
+launch it as a standalone app without Safari's address bar. The map and place
+data still need a network connection.
+
 ## Data
 
 - **Place**: the thing I like. A name, whether it's for `food`, `drink` or both,
