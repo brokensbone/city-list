@@ -1,10 +1,15 @@
-<!doctype html>
+{% load static %}<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#e7e9e4">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="City List">
   <title>City List — Leeds</title>
+  <link rel="manifest" href="{% static 'places/manifest.webmanifest' %}">
+  <link rel="apple-touch-icon" href="{% static 'places/icon-180.png' %}">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
   <style>
     * { box-sizing: border-box; }
@@ -16,7 +21,7 @@
     .controls > * { pointer-events: auto; }
     .search { display: flex; align-items: center; gap: 12px; background: #fff; border-radius: 28px; padding: 0 16px; height: 54px; box-shadow: 0 2px 12px #1b302b38; }
     .search svg { flex: none; color: #466b60; }
-    .search input { width: 100%; min-width: 0; border: 0; outline: 0; color: #23312e; font: inherit; font-size: 16px; }
+    .search input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; appearance: none; -webkit-appearance: none; border-radius: 0; color: #23312e; font: inherit; font-size: 16px; }
     .search input::placeholder { color: #65716e; }
     .search input::-webkit-search-cancel-button { -webkit-appearance: none; }
     .clear-search { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%; background: transparent; color: #52645e; cursor: pointer; }
@@ -33,6 +38,8 @@
     .panel[hidden] { display: none; }
     .panel-head { position: sticky; top: 0; background: #fff; padding: 13px 16px 9px; border-bottom: 1px solid #edf0ec; z-index: 1; }
     .panel-head strong { font-size: 15px; }
+    .close-results { float: right; border: 0; border-radius: 50%; background: transparent; color: #52645e; width: 36px; height: 36px; cursor: pointer; font-size: 24px; line-height: 1; }
+    .close-results:hover { background: #edf2ee; }
     #status { display: block; color: #64746d; font-size: 12px; margin-top: 2px; }
     #places { list-style: none; margin: 0; padding: 0; }
     .place { padding: 10px 16px; border-bottom: 1px solid #edf0ec; }
@@ -67,7 +74,7 @@
       <button class="list-toggle" id="list-toggle" type="button" aria-expanded="false" aria-controls="results">Places</button>
     </div>
     <section class="panel" id="results" aria-label="Matching places" hidden>
-      <div class="panel-head"><strong>Places</strong><span id="status" role="status">Loading places…</span></div>
+      <div class="panel-head"><button class="close-results" id="close-results" type="button" aria-label="Close places">×</button><strong>Places</strong><span id="status" role="status">Loading places…</span></div>
       <ul id="places"></ul>
     </section>
   </div>
@@ -79,18 +86,22 @@
       const list = document.getElementById('places');
       const search = document.getElementById('search');
       const clearSearch = document.getElementById('clear-search');
+      const closeResults = document.getElementById('close-results');
       const panel = document.getElementById('results');
       const toggle = document.getElementById('list-toggle');
       const food = document.getElementById('food');
       const drink = document.getElementById('drink');
       function showPanel(open) { panel.hidden = !open; toggle.setAttribute('aria-expanded', String(open)); }
       toggle.addEventListener('click', () => showPanel(panel.hidden));
+      closeResults.addEventListener('click', () => { showPanel(false); search.blur(); });
+      document.addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden) { showPanel(false); search.blur(); } });
       if (typeof L === 'undefined') {
         status.textContent = 'The map could not load. Please refresh and try again.';
         showPanel(true);
         return;
       }
       const map = L.map('map', {zoomControl: false}).setView([53.7975, -1.5437], 13);
+      map.on('click', () => { showPanel(false); search.blur(); });
       L.control.zoom({position: 'topleft'}).addTo(map);
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
@@ -170,7 +181,8 @@
         updateLabels();
       }
       search.addEventListener('input', () => { clearSearch.hidden = !search.value; showPanel(true); render(false); });
-      clearSearch.addEventListener('click', () => { search.value = ''; search.dispatchEvent(new Event('input', {bubbles: true})); search.focus(); });
+      search.addEventListener('focus', () => { if (search.value) showPanel(true); });
+      clearSearch.addEventListener('click', () => { search.value = ''; clearSearch.hidden = true; render(false); showPanel(false); search.blur(); });
       for (const chip of [food, drink]) chip.addEventListener('click', () => { chip.setAttribute('aria-pressed', String(chip.getAttribute('aria-pressed') !== 'true')); render(false); });
       try {
         const response = await fetch('/api/places/');

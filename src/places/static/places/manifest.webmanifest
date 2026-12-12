@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "City List",
+  "short_name": "City List",
+  "description": "Places worth knowing in Leeds",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#e7e9e4",
+  "theme_color": "#e7e9e4",
+  "icons": [
+    {"src": "/static/places/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "/static/places/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "/static/places/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
