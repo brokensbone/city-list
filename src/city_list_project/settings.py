@@ -68,6 +68,8 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATIC_ROOT = os.environ.get("STATIC_ROOT", BASE_DIR / "staticfiles")
+# Minimal production environments may not have a system MIME database.
+WHITENOISE_MIMETYPES = {".webmanifest": "application/manifest+json"}
 
 # In production nginx terminates TLS in front of a loopback-only gunicorn, so
 # its header is the only way to know the request was https (the admin's CSRF
