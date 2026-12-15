@@ -37,7 +37,7 @@
     .clear-search:hover { background: #edf2ee; }
     .clear-search[hidden] { display: none; }
     .search:focus-within { outline: 2px solid #416d60; }
-    .chips { display: flex; gap: 8px; margin-top: 11px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 11px; }
     button, a { -webkit-tap-highlight-color: transparent; }
     .chip, .list-toggle { border: 0; border-radius: 22px; padding: 9px 15px; background: #fff; color: #243b34; box-shadow: 0 2px 8px #1b302b30; font: 600 14px system-ui, sans-serif; cursor: pointer; white-space: nowrap; }
     .chip svg { width: 15px; height: 15px; vertical-align: -2px; margin-right: 4px; }
@@ -80,6 +80,7 @@
     <div class="chips" aria-label="Filter places">
       <button class="chip" id="food" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 3v6a3 3 0 0 0 6 0V3M7 3v18M17 21V3c-2 1-3 4-3 7v3h5"></path></svg>Food</button>
       <button class="chip" id="drink" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 4h16l-8 9L4 4Zm8 9v7m-4 0h8"></path></svg>Drink</button>
+      <button class="chip" id="old" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>Old</button>
       <button class="list-toggle" id="list-toggle" type="button" aria-expanded="false" aria-controls="results">Places</button>
     </div>
     <section class="panel" id="results" aria-label="Matching places" hidden>
@@ -100,6 +101,7 @@
       const toggle = document.getElementById('list-toggle');
       const food = document.getElementById('food');
       const drink = document.getElementById('drink');
+      const old = document.getElementById('old');
       function showPanel(open) { panel.hidden = !open; toggle.setAttribute('aria-expanded', String(open)); }
       toggle.addEventListener('click', () => showPanel(panel.hidden));
       closeResults.addEventListener('click', () => { showPanel(false); search.blur(); });
@@ -146,6 +148,11 @@
         });
       }
       map.on('moveend zoomend resize', updateLabels);
+      // Filled: been there. Ring: still to try. Grey: a past spot.
+      function pinStyle(place, spot) {
+        const colour = spot.current ? '#bf592f' : '#68776d';
+        return place.visited ? {color: '#fff', weight: 2, fillColor: colour, fillOpacity: 1} : {color: colour, weight: 4, fillColor: '#fff', fillOpacity: 1};
+      }
       function render(fit) {
         markers.clearLayers();
         list.replaceChildren();
@@ -153,10 +160,18 @@
         const words = search.value.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
         const wantsFood = food.getAttribute('aria-pressed') === 'true';
         const wantsDrink = drink.getAttribute('aria-pressed') === 'true';
-        const matches = places.filter(place => {
-          const text = [place.name, place.note, place.heads_up, ...place.spots.map(s => s.where)].join(' ').toLocaleLowerCase();
-          return words.every(word => text.includes(word)) && (!wantsFood && !wantsDrink || wantsFood && place.food || wantsDrink && place.drink);
-        });
+        const includeOld = old.getAttribute('aria-pressed') === 'true';
+        let hidden = 0;
+        const matches = [];
+        for (const place of places) {
+          if (wantsFood || wantsDrink) { if (!(wantsFood && place.food || wantsDrink && place.drink)) continue; }
+          // Without Old, a past spot is neither shown nor searched, so a search
+          // for an old street says how many more matches Old would add.
+          const matchingSpots = spots => words.every(word => [place.name, place.note, place.heads_up, ...spots.map(s => s.where)].join(' ').toLocaleLowerCase().includes(word));
+          const spots = includeOld ? place.spots : place.spots.filter(s => s.current);
+          if ((includeOld || place.open) && matchingSpots(spots)) matches.push({...place, spots});
+          else if (!includeOld && matchingSpots(place.spots)) hidden += 1;
+        }
         const bounds = [];
         for (const place of matches) {
           const item = document.createElement('li'); item.className = 'place';
@@ -172,9 +187,10 @@
             const popup = document.createElement('div');
             const name = document.createElement('strong'); name.textContent = place.name;
             popup.append(name, document.createElement('br'), document.createTextNode(label));
+            if (!place.visited) popup.append(document.createElement('br'), document.createTextNode('To try'));
             if (place.heads_up) popup.append(document.createElement('br'), document.createTextNode(place.heads_up));
             if (place.note) popup.append(document.createElement('br'), document.createTextNode(place.note));
-            const marker = L.circleMarker(point, {radius: 8, color: '#fff', weight: 2, fillColor: spot.current ? '#bf592f' : '#68776d', fillOpacity: 1}).bindPopup(popup);
+            const marker = L.circleMarker(point, {radius: 8, ...pinStyle(place, spot)}).bindPopup(popup);
             const labelText = document.createElement('span'); labelText.textContent = place.name;
             marker.bindTooltip(labelText, {permanent: true, direction: 'right', offset: [9, 0], className: 'place-label', opacity: 1});
             markers.addLayer(marker); visibleMarkers.push(marker); bounds.push(point);
@@ -186,13 +202,14 @@
           list.appendChild(item);
         }
         status.textContent = matches.length ? `${matches.length} ${matches.length === 1 ? 'place' : 'places'} · ${bounds.length} ${bounds.length === 1 ? 'pin' : 'pins'}` : 'No places match.';
+        if (hidden) status.textContent += ` · ${hidden} more with Old`;
         if (fit && bounds.length) map.fitBounds(bounds, {padding: [35, 35], maxZoom: 15});
         updateLabels();
       }
       search.addEventListener('input', () => { clearSearch.hidden = !search.value; showPanel(true); render(false); });
       search.addEventListener('focus', () => { if (search.value) showPanel(true); });
       clearSearch.addEventListener('click', () => { search.value = ''; clearSearch.hidden = true; render(false); showPanel(false); search.blur(); });
-      for (const chip of [food, drink]) chip.addEventListener('click', () => { chip.setAttribute('aria-pressed', String(chip.getAttribute('aria-pressed') !== 'true')); render(false); });
+      for (const chip of [food, drink, old]) chip.addEventListener('click', () => { chip.setAttribute('aria-pressed', String(chip.getAttribute('aria-pressed') !== 'true')); render(false); });
       try {
         const response = await fetch('/api/places/');
         if (!response.ok) throw new Error('Could not load places');

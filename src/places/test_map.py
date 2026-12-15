@@ -14,6 +14,7 @@ class MapPageTests(SimpleTestCase):
         response = self.client.get(reverse("map"))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'id="map"')
+        self.assertContains(response, 'id="old"')
         self.assertContains(response, "/api/places/")
         self.assertContains(response, 'rel="manifest"')
         self.assertContains(response, 'rel="apple-touch-icon"')
