@@ -20,7 +20,11 @@
     /* Blend into browser chrome where it cannot be drawn behind. */
     #map::after { content: ''; position: absolute; inset: 0; z-index: 450; pointer-events: none; background: linear-gradient(to bottom, #e7e9e4 0, transparent 36px, transparent calc(100% - 36px), #e7e9e4 100%); }
     /* In the installed app the map can meet the screen edge directly. */
-    @media (display-mode: standalone) { #map::after { display: none; } }
+    @media (display-mode: standalone) {
+      :root { --standalone-control-offset: 16px; }
+      #map::after { display: none; }
+    }
+    .standalone { --standalone-control-offset: 16px; }
     .standalone #map::after { display: none; }
     .controls { position: absolute; z-index: 500; top: 20px; left: 20px; width: min(390px, calc(100% - 40px)); pointer-events: none; }
     .controls > * { pointer-events: auto; }
@@ -58,9 +62,9 @@
     .leaflet-popup-content { line-height: 1.45; }
     .leaflet-popup-content strong { font-size: 15px; }
     @media (max-width: 600px) {
-      .controls { top: max(14px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left)); width: calc(100% - max(14px, env(safe-area-inset-left)) - max(14px, env(safe-area-inset-right))); }
+      .controls { top: calc(max(14px, env(safe-area-inset-top)) + var(--standalone-control-offset, 0px)); left: max(14px, env(safe-area-inset-left)); width: calc(100% - max(14px, env(safe-area-inset-left)) - max(14px, env(safe-area-inset-right))); }
       .search { height: 52px; }
-      .leaflet-top.leaflet-left { top: calc(max(14px, env(safe-area-inset-top)) + 116px); right: max(8px, env(safe-area-inset-right)); }
+      .leaflet-top.leaflet-left { top: calc(max(14px, env(safe-area-inset-top)) + var(--standalone-control-offset, 0px) + 116px); right: max(8px, env(safe-area-inset-right)); }
       .panel { max-height: 38vh; }
     }
   </style>
